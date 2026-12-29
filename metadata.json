@@ -1,0 +1,6 @@
+{
+  "name": "SkillCertify",
+  "description": "Online Skill Certification and Privacy-Conscious Proctoring Portal for educational institutions with AI-assisted evaluation, human review, and QR-verifiable digital certificates.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

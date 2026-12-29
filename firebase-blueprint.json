@@ -1,0 +1,176 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Non-sensitive operational profile for SkillCertify users",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "candidate", "examiner"] },
+        "institution": { "type": "string", "maxLength": 160 },
+        "skillCategory": { "type": "string", "maxLength": 120 },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "manual_review", "not_started"] },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII and identity verification metadata restricted to owner, examiner review, and admin",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 180 },
+        "mobile": { "type": "string", "maxLength": 40 },
+        "dateOfBirth": { "type": "string", "maxLength": 32 },
+        "idDocumentName": { "type": "string", "maxLength": 200 },
+        "idDocumentType": { "type": "string", "maxLength": 80 },
+        "consentAcceptedAt": { "type": "string", "maxLength": 64 },
+        "dataRetentionDays": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "Online skill certification examination definition",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "maxLength": 120 },
+        "durationMinutes": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "passingScorePercent": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "draft", "archived"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "durationMinutes", "totalQuestions", "passingScorePercent", "status", "createdAt", "updatedAt"]
+    },
+    "Attempt": {
+      "title": "Attempt",
+      "description": "Candidate examination attempt, answers, automated scores, and human review status",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateName": { "type": "string", "maxLength": 120 },
+        "institution": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["in_progress", "submitted", "under_review", "approved"] },
+        "totalMarks": { "type": "number" },
+        "obtainedMarks": { "type": "number" },
+        "percentage": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "proctoringStatus": { "type": "string", "enum": ["clear", "pending_review", "verified", "dismissed", "further_review"] },
+        "proctoringSummary": { "type": "string", "maxLength": 2000 },
+        "examinerNote": { "type": "string", "maxLength": 1500 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "examId", "candidateId", "status", "proctoringStatus", "createdAt", "updatedAt"]
+    },
+    "ProctoringEvent": {
+      "title": "ProctoringEvent",
+      "description": "Metadata-only proctoring signal requiring human verification; never automatically disqualifies candidates",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "attemptId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["face_absent", "multiple_faces", "tab_hidden", "camera_interrupted", "network_drop"] },
+        "severity": { "type": "string", "enum": ["info", "low", "medium"] },
+        "description": { "type": "string", "maxLength": 500 },
+        "candidateExplanation": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["pending", "verified", "dismissed", "further_review"] },
+        "reviewerNote": { "type": "string", "maxLength": 1000 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "isSimulated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "attemptId", "examId", "candidateId", "type", "severity", "status", "isSimulated", "createdAt", "updatedAt"]
+    },
+    "Certificate": {
+      "title": "Certificate",
+      "description": "Publicly verifiable digital certificate record containing no private PII",
+      "type": "object",
+      "properties": {
+        "certificateId": { "type": "string", "minLength": 6, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "examTitle": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "institution": { "type": "string", "maxLength": 160 },
+        "issueDate": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["valid", "pending_approval", "revoked"] },
+        "percentage": { "type": "number" },
+        "issuedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["certificateId", "candidateId", "candidateName", "examTitle", "issueDate", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable operational audit log",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorRole": { "type": "string", "enum": ["admin", "candidate", "examiner"] },
+        "action": { "type": "string", "maxLength": 120 },
+        "targetType": { "type": "string", "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorId", "actorRole", "action", "targetType", "targetId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Admin role membership lookup documents"
+    },
+    "/examiners/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Examiner role membership lookup documents"
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Operational non-PII user profiles"
+    },
+    "/users/{uid}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Strictly isolated PII and identity document metadata"
+    },
+    "/exams/{examId}": {
+      "schema": { "$ref": "#/entities/Exam" },
+      "description": "Examination catalog"
+    },
+    "/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/Attempt" },
+      "description": "Candidate examination attempts and human review outcomes"
+    },
+    "/proctoringEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/ProctoringEvent" },
+      "description": "Metadata-only proctoring signals"
+    },
+    "/certificates/{certificateId}": {
+      "schema": { "$ref": "#/entities/Certificate" },
+      "description": "Publicly verifiable certificate records (no PII)"
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit trail"
+    }
+  }
+}

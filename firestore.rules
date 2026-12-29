@@ -1,0 +1,299 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'ojhaprabodhkumar721@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isExaminer() {
+      return isVerified() && (
+        isAdmin() ||
+        exists(/databases/$(database)/documents/examiners/$(request.auth.uid))
+      );
+    }
+
+    // --- Entity Validation Blueprints (no existing()/diff() inside helpers) ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'verificationStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'institution', 'skillCategory', 'verificationStatus', 'avatarUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['admin', 'candidate', 'examiner']
+        && data.verificationStatus in ['pending', 'verified', 'manual_review', 'not_started']
+        && (!('institution' in data) || (data.institution is string && data.institution.size() <= 160))
+        && (!('skillCategory' in data) || (data.skillCategory is string && data.skillCategory.size() <= 120))
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500));
+    }
+
+    function isValidPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'mobile', 'dateOfBirth', 'idDocumentName', 'idDocumentType', 'consentAcceptedAt', 'dataRetentionDays', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 40))
+        && (!('dateOfBirth' in data) || (data.dateOfBirth is string && data.dateOfBirth.size() <= 32))
+        && (!('idDocumentName' in data) || (data.idDocumentName is string && data.idDocumentName.size() <= 200))
+        && (!('idDocumentType' in data) || (data.idDocumentType is string && data.idDocumentType.size() <= 80))
+        && (!('consentAcceptedAt' in data) || (data.consentAcceptedAt is string && data.consentAcceptedAt.size() <= 64))
+        && (!('dataRetentionDays' in data) || (data.dataRetentionDays is int && data.dataRetentionDays >= 1 && data.dataRetentionDays <= 3650));
+    }
+
+    function isValidExam(data) {
+      return data.keys().hasAll(['id', 'title', 'durationMinutes', 'totalQuestions', 'passingScorePercent', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'description', 'category', 'durationMinutes', 'totalQuestions', 'passingScorePercent', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 120))
+        && data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 300
+        && data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 200
+        && data.passingScorePercent is int && data.passingScorePercent >= 1 && data.passingScorePercent <= 100
+        && data.status in ['active', 'draft', 'archived']
+        && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128));
+    }
+
+    function isValidAttempt(data) {
+      return data.keys().hasAll(['id', 'examId', 'candidateId', 'status', 'proctoringStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'examId', 'candidateId', 'candidateName', 'institution', 'status', 'totalMarks', 'obtainedMarks', 'percentage', 'passed', 'proctoringStatus', 'proctoringSummary', 'examinerNote', 'reviewedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.examId)
+        && isValidId(data.candidateId)
+        && (!('candidateName' in data) || (data.candidateName is string && data.candidateName.size() <= 120))
+        && (!('institution' in data) || (data.institution is string && data.institution.size() <= 160))
+        && data.status in ['in_progress', 'submitted', 'under_review', 'approved']
+        && data.proctoringStatus in ['clear', 'pending_review', 'verified', 'dismissed', 'further_review']
+        && (!('totalMarks' in data) || (data.totalMarks is number && data.totalMarks >= 0 && data.totalMarks <= 1000))
+        && (!('obtainedMarks' in data) || (data.obtainedMarks is number && data.obtainedMarks >= 0 && data.obtainedMarks <= 1000))
+        && (!('percentage' in data) || (data.percentage is number && data.percentage >= 0 && data.percentage <= 100))
+        && (!('passed' in data) || data.passed is bool)
+        && (!('proctoringSummary' in data) || (data.proctoringSummary is string && data.proctoringSummary.size() <= 2000))
+        && (!('examinerNote' in data) || (data.examinerNote is string && data.examinerNote.size() <= 1500))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128));
+    }
+
+    function isValidProctoringEvent(data) {
+      return data.keys().hasAll(['id', 'attemptId', 'examId', 'candidateId', 'type', 'severity', 'status', 'isSimulated', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'attemptId', 'examId', 'candidateId', 'type', 'severity', 'description', 'candidateExplanation', 'status', 'reviewerNote', 'reviewedBy', 'isSimulated', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.attemptId)
+        && isValidId(data.examId)
+        && isValidId(data.candidateId)
+        && data.type in ['face_absent', 'multiple_faces', 'tab_hidden', 'camera_interrupted', 'network_drop']
+        && data.severity in ['info', 'low', 'medium']
+        && (!('description' in data) || (data.description is string && data.description.size() <= 500))
+        && (!('candidateExplanation' in data) || (data.candidateExplanation is string && data.candidateExplanation.size() <= 1000))
+        && data.status in ['pending', 'verified', 'dismissed', 'further_review']
+        && (!('reviewerNote' in data) || (data.reviewerNote is string && data.reviewerNote.size() <= 1000))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128))
+        && data.isSimulated is bool;
+    }
+
+    function isValidCertificate(data) {
+      return data.keys().hasAll(['certificateId', 'candidateId', 'candidateName', 'examTitle', 'issueDate', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['certificateId', 'candidateId', 'candidateName', 'examTitle', 'institution', 'issueDate', 'status', 'percentage', 'issuedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.certificateId)
+        && data.certificateId.size() >= 6 && data.certificateId.size() <= 64
+        && isValidId(data.candidateId)
+        && data.candidateName is string && data.candidateName.size() >= 1 && data.candidateName.size() <= 120
+        && data.examTitle is string && data.examTitle.size() >= 1 && data.examTitle.size() <= 180
+        && (!('institution' in data) || (data.institution is string && data.institution.size() <= 160))
+        && data.issueDate is string && data.issueDate.size() >= 4 && data.issueDate.size() <= 40
+        && data.status in ['valid', 'pending_approval', 'revoked']
+        && (!('percentage' in data) || (data.percentage is number && data.percentage >= 0 && data.percentage <= 100))
+        && (!('issuedBy' in data) || (data.issuedBy is string && data.issuedBy.size() <= 128));
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'actorId', 'actorRole', 'action', 'targetType', 'targetId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'actorId', 'actorRole', 'action', 'targetType', 'targetId', 'details', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.actorId)
+        && data.actorRole in ['admin', 'candidate', 'examiner']
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 120
+        && data.targetType is string && data.targetType.size() >= 1 && data.targetType.size() <= 80
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && (!('details' in data) || (data.details is string && data.details.size() <= 600));
+    }
+
+    // --- Admin & Examiner Role Registries ---
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /examiners/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(uid) && isAdmin();
+    }
+
+    // --- User Operational Profiles (no PII) ---
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isExaminer() || isAdmin());
+      allow list: if isExaminer() || isAdmin();
+      allow create: if isVerified() && isValidId(uid) && isValidUserProfile(incoming())
+        && incoming().uid == uid
+        && (
+          isAdmin() ||
+          (isOwner(uid) && incoming().role == 'candidate' && incoming().verificationStatus == 'not_started')
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(uid) && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(uid) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'institution', 'skillCategory', 'avatarUrl', 'updatedAt'])) ||
+          (isOwner(uid) && existing().verificationStatus in ['not_started', 'manual_review'] && incoming().verificationStatus == 'pending' && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'updatedAt'])) ||
+          (isExaminer() && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'updatedAt']))
+        );
+      allow delete: if isValidId(uid) && isAdmin();
+
+      // Strictly isolated PII subcollection
+      match /private/{docId} {
+        allow get: if isValidId(uid) && docId == 'info' && (isOwner(uid) || isExaminer() || isAdmin());
+        allow list: if false;
+        allow create: if isVerified() && isValidId(uid) && docId == 'info' && isValidPrivateInfo(incoming())
+          && incoming().uid == uid
+          && (isOwner(uid) || isAdmin())
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(uid) && docId == 'info' && isValidPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && (isOwner(uid) || isAdmin())
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(uid) && docId == 'info' && (isOwner(uid) || isAdmin());
+      }
+    }
+
+    // --- Examinations ---
+    match /exams/{examId} {
+      allow get: if isValidId(examId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(examId) && isValidExam(incoming()) && isAdmin()
+        && incoming().id == examId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(examId) && isValidExam(incoming()) && isAdmin()
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(examId) && isAdmin();
+    }
+
+    // --- Examination Attempts ---
+    match /attempts/{attemptId} {
+      allow get: if isValidId(attemptId) && isSignedIn() && (existing().candidateId == request.auth.uid || isExaminer() || isAdmin());
+      allow list: if isSignedIn() && (resource.data.candidateId == request.auth.uid || isExaminer() || isAdmin());
+      allow create: if isVerified() && isValidId(attemptId) && isValidAttempt(incoming())
+        && incoming().id == attemptId
+        && incoming().candidateId == request.auth.uid
+        && incoming().status == 'in_progress'
+        && incoming().proctoringStatus == 'clear'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(attemptId) && isValidAttempt(incoming())
+        && incoming().id == existing().id
+        && incoming().examId == existing().examId
+        && incoming().candidateId == existing().candidateId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().status != 'approved' && isExaminer() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'obtainedMarks', 'percentage', 'passed', 'proctoringStatus', 'proctoringSummary', 'examinerNote', 'reviewedBy', 'updatedAt'])) ||
+          (existing().status == 'in_progress' && existing().candidateId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'totalMarks', 'obtainedMarks', 'percentage', 'passed', 'proctoringStatus', 'updatedAt']))
+        );
+      allow delete: if isValidId(attemptId) && isAdmin();
+    }
+
+    // --- Proctoring Events (metadata only) ---
+    match /proctoringEvents/{eventId} {
+      allow get: if isValidId(eventId) && isSignedIn() && (existing().candidateId == request.auth.uid || isExaminer() || isAdmin());
+      allow list: if isSignedIn() && (resource.data.candidateId == request.auth.uid || isExaminer() || isAdmin());
+      allow create: if isVerified() && isValidId(eventId) && isValidProctoringEvent(incoming())
+        && incoming().id == eventId
+        && incoming().candidateId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(eventId) && isValidProctoringEvent(incoming())
+        && incoming().id == existing().id
+        && incoming().attemptId == existing().attemptId
+        && incoming().examId == existing().examId
+        && incoming().candidateId == existing().candidateId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(existing().candidateId) && incoming().diff(existing()).affectedKeys().hasOnly(['candidateExplanation', 'updatedAt'])) ||
+          (isExaminer() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewerNote', 'reviewedBy', 'updatedAt']))
+        );
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    // --- Certificates (public single-doc verification by ID, no private PII) ---
+    match /certificates/{certificateId} {
+      allow get: if isValidId(certificateId);
+      allow list: if isSignedIn() && (resource.data.candidateId == request.auth.uid || isExaminer() || isAdmin());
+      allow create: if isValidId(certificateId) && isValidCertificate(incoming())
+        && incoming().certificateId == certificateId
+        && (isExaminer() || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(certificateId) && isValidCertificate(incoming())
+        && incoming().certificateId == existing().certificateId
+        && incoming().candidateId == existing().candidateId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isExaminer() || isAdmin());
+      allow delete: if isValidId(certificateId) && isAdmin();
+    }
+
+    // --- Audit Logs (immutable) ---
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(logId) && isValidAuditLog(incoming())
+        && incoming().id == logId
+        && incoming().actorId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}
